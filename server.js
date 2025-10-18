@@ -13,19 +13,24 @@ const PORT = process.env.PORT || 3000;
 // Inicializar gerenciador de chats
 const chatManager = new ChatManager();
 
-// Middlewares
-app.use(cors());
+// Middlewares - ORDEM IMPORTANTE!
+app.use(cors({
+  origin: true,
+  credentials: true
+}));
 app.use(express.json());
-app.use(express.static('public'));
+app.use(express.urlencoded({ extended: true }));
 app.use(session({
   secret: process.env.SESSION_SECRET || 'secret-key-change-in-production',
   resave: false,
   saveUninitialized: false,
-  cookie: { 
-    secure: process.env.NODE_ENV === 'production',
+  cookie: {
+    secure: false, // Mudado para false para desenvolvimento local
+    httpOnly: true,
     maxAge: 24 * 60 * 60 * 1000 // 24 horas
   }
 }));
+app.use(express.static('public'));
 
 // ============================================
 // ROTAS PÚBLICAS
@@ -53,19 +58,36 @@ app.get('/', (req, res) => {
 app.post('/api/auth/login', (req, res) => {
   const { username, password } = req.body;
 
-  if (username === process.env.ADMIN_USERNAME && 
+  console.log('Tentativa de login:', username);
+  console.log('Esperado:', process.env.ADMIN_USERNAME, process.env.ADMIN_PASSWORD);
+
+  if (username === process.env.ADMIN_USERNAME &&
       password === process.env.ADMIN_PASSWORD) {
     req.session.authenticated = true;
     req.session.username = username;
-    res.json({ 
-      success: true, 
-      message: 'Login realizado com sucesso',
-      redirectTo: '/admin'
+
+    // Salvar sessão explicitamente antes de responder
+    req.session.save((err) => {
+      if (err) {
+        console.error('Erro ao salvar sessão:', err);
+        return res.status(500).json({
+          success: false,
+          message: 'Erro ao criar sessão'
+        });
+      }
+
+      console.log('Login bem-sucedido para:', username);
+      res.json({
+        success: true,
+        message: 'Login realizado com sucesso',
+        redirectTo: '/admin'
+      });
     });
   } else {
-    res.status(401).json({ 
-      success: false, 
-      message: 'Credenciais inválidas' 
+    console.log('Credenciais inválidas');
+    res.status(401).json({
+      success: false,
+      message: 'Credenciais inválidas'
     });
   }
 });
